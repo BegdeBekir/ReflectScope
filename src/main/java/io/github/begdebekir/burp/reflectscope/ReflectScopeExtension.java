@@ -57,6 +57,14 @@ public class ReflectScopeExtension implements BurpExtension {
     private ExecutorService pool;
     private ResultsTable reflections;
     private ResultsTable probes;
+    private ResultsTable stored;
+    private final AtomicInteger n3 = new AtomicInteger();
+    /** Canaries this extension sent: canary -> "METHOD url|param". Only strings, bounded, so large projects stay light. */
+    private final java.util.Map<String, String> sentCanaries = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(256, 0.75f, false) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, String> e) { return size() > 20_000; }
+    });
+    private final Set<String> storedSeen = ConcurrentHashMap.newKeySet();
+    static final java.util.regex.Pattern CANARY = java.util.regex.Pattern.compile("rs[a-z][a-z0-9]{5}");
     private JCheckBox record;
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
     private final AtomicInteger n1 = new AtomicInteger();
@@ -82,8 +90,13 @@ public class ReflectScopeExtension implements BurpExtension {
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class, String.class});
             probes.persistIn("probes");
             probes.setColumnWidths(40, 330, 120, 170, 170, 90, 420);
+            stored = new ResultsTable(api, new String[]{"#", "Shown at", "Injected at", "Parameter", "Context", "Verdict"},
+                    new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class});
+            stored.persistIn("stored");
+            stored.setColumnWidths(40, 330, 330, 120, 200, 90);
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Context probes", probes);
+            tabs.addTab("Stored reflections", stored);
             tabs.addTab("Passive reflections", reflections);
             JPanel root = new JPanel(new BorderLayout());
             JPanel top = new JPanel(new BorderLayout());
@@ -131,6 +144,7 @@ public class ReflectScopeExtension implements BurpExtension {
 
         @Override
         public AuditResult doCheck(HttpRequestResponse rr) {
+            if (!sentCanaries.isEmpty()) findStored(rr);
             if (!Net.ok(rr) || !TEXTUAL.contains(rr.response().mimeType())) return AuditResult.auditResult();
             List<String> names = reflected(rr.request(), rr.response().bodyToString());
             if (names.isEmpty()) return AuditResult.auditResult();
@@ -156,6 +170,7 @@ public class ReflectScopeExtension implements BurpExtension {
         @Override
         public AuditResult doCheck(HttpRequestResponse base, AuditInsertionPoint ip, Http http) {
             String canary = "rs" + Text.rand(6);
+            remember(canary, base.request(), ip.name());
             HttpRequest attack = ip.buildHttpRequestWithPayload(ByteArray.byteArray(Reflection.payload(canary)));
             HttpRequestResponse rr = Net.send(http, attack);
             if (rr == null) return AuditResult.auditResult();
@@ -238,6 +253,7 @@ public class ReflectScopeExtension implements BurpExtension {
         }
         for (ParsedHttpParameter p : params) {
             String canary = "rs" + Text.rand(6);
+            remember(canary, req, p.name());
             HttpRequestResponse res = Net.send(api, Net.withParamValue(req, p, Reflection.payload(canary)));
             if (res == null) continue;
             String body = res.response().bodyToString();
@@ -279,6 +295,63 @@ public class ReflectScopeExtension implements BurpExtension {
         }
     }
 
+    void remember(String canary, HttpRequest req, String param) {
+        sentCanaries.put(canary, req.method() + " " + Text.truncate(req.url(), 300) + "|" + param);
+    }
+
+    /**
+     * Second-order (stored) reflections: a canary that one of ReflectScope's probes sent to one URL shows up in the response of
+     * another request — a comment wall, a profile page, an admin log viewer. The context is analysed like a direct reflection.
+     */
+    void findStored(HttpRequestResponse rr) {
+        if (rr == null || rr.response() == null) return;
+        String body = rr.response().bodyToString();
+        java.util.regex.Matcher m = CANARY.matcher(body);
+        Set<String> done = new java.util.HashSet<>();
+        while (m.find()) {
+            String canary = m.group();
+            String origin = sentCanaries.get(canary);
+            if (origin == null || !done.add(canary)) continue;
+            String injectedAt = origin.substring(0, origin.lastIndexOf('|'));
+            String param = origin.substring(origin.lastIndexOf('|') + 1);
+            String shownAt = rr.request().method() + " " + Text.truncate(rr.request().url(), 300);
+            if (sameEndpoint(injectedAt, shownAt)) continue; // a direct reflection, already handled by the probe
+            if (!storedSeen.add(canary + " " + shownAt.replaceAll("\\?.*$", ""))) continue;
+            List<Reflection.Finding> fs = Reflection.analyze(body, canary, isHtml(rr.response()));
+            Reflection.Finding worst = null;
+            for (Reflection.Finding f : fs) if (worst == null || rank(f.severity()) > rank(worst.severity())) worst = f;
+            String verdict = worst == null ? "Information" : worst.severity();
+            String ctx = worst == null ? "text" : worst.context().label + (worst.attribute().isEmpty() ? "" : " [" + worst.attribute() + "]");
+            HttpRequestResponse marked = Issues.mark(rr, canary, canary);
+            if (stored != null) {
+                stored.add(new Object[]{n3.incrementAndGet(), Text.truncate(shownAt, 200), Text.truncate(injectedAt, 200), param, ctx, verdict},
+                        rank(verdict) >= 3 ? ResultsTable.RED : rank(verdict) == 2 ? ResultsTable.ORANGE : ResultsTable.YELLOW, "Shown at", marked);
+            }
+            boolean exploitable = worst != null && worst.exploitable();
+            try {
+                api.siteMap().add(Issues.issue(exploitable ? "Stored cross-site scripting (ReflectScope)" : "Stored input reflected in another response (ReflectScope)",
+                        "A value that ReflectScope sent in the parameter <b>" + Text.html(param) + "</b> of " + Issues.code(injectedAt)
+                                + " was stored by the application and is returned by " + Issues.code(shownAt) + ".<br><br>"
+                                + (worst == null ? "" : "<b>Context:</b> " + Text.html(ctx) + "<br><b>Unencoded characters:</b> "
+                                + Issues.code(worst.survived().isEmpty() ? "none" : String.join(" ", worst.survived())) + "<br><b>Assessment:</b> " + Text.html(worst.reason()) + "<br><br>")
+                                + "Stored payloads run for every user who views the page, often including administrators.",
+                        "Encode stored data for the context in which it is displayed (HTML body, attribute, JavaScript), on output, not only on input.",
+                        "Stored (second-order) injection: input accepted by one function is rendered later by another, where it is easy to forget to encode it.",
+                        rr, exploitable ? AuditIssueSeverity.HIGH : AuditIssueSeverity.INFORMATION, exploitable ? AuditIssueConfidence.FIRM : AuditIssueConfidence.CERTAIN, marked));
+            } catch (Exception ignored) {
+                // Community edition: the table still shows the result.
+            }
+        }
+    }
+
+    static boolean sameEndpoint(String a, String b) {
+        return a.replaceAll("\\?.*$", "").equals(b.replaceAll("\\?.*$", ""));
+    }
+
+    static int rank(String severity) {
+        return switch (severity) { case "High" -> 3; case "Medium" -> 2; case "Low" -> 1; default -> 0; };
+    }
+
     private final class Recorder implements HttpHandler {
         @Override
         public RequestToBeSentAction handleHttpRequestToBeSent(HttpRequestToBeSent r) {
@@ -287,10 +360,16 @@ public class ReflectScopeExtension implements BurpExtension {
 
         @Override
         public ResponseReceivedAction handleHttpResponseReceived(HttpResponseReceived resp) {
+            if (!sentCanaries.isEmpty() && !resp.initiatingRequest().hasParameters() && resp.initiatingRequest().isInScope()
+                    && TEXTUAL.contains(resp.mimeType()) && !resp.toolSource().isFromTool(ToolType.EXTENSIONS)) {
+                HttpRequestResponse rr = HttpRequestResponse.httpRequestResponse(resp.initiatingRequest(), resp);
+                Workers.run(api, pool, () -> findStored(rr));
+            }
             if (record != null && record.isSelected() && resp.toolSource().isFromTool(ToolType.PROXY)
                     && resp.initiatingRequest().isInScope() && TEXTUAL.contains(resp.mimeType())
                     && resp.initiatingRequest().hasParameters()) {
                 HttpRequestResponse rr = HttpRequestResponse.httpRequestResponse(resp.initiatingRequest(), resp);
+                if (!sentCanaries.isEmpty()) Workers.run(api, pool, () -> findStored(rr));
                 Workers.run(api, pool, () -> {
                     HttpRequest req = rr.request();
                     List<String> names = reflected(req, rr.response().bodyToString());

@@ -28,6 +28,7 @@ comment, `<style>`, JSON) and **which characters survive unencoded** — so you 
 - **Passive recorder**: reflections of existing parameter values in in-scope Proxy traffic are listed automatically.
 - **Active check per insertion point** and **context menu** that probes all parameters of a request at once.
 - Each reflection is highlighted in the response viewer.
+- **Stored (second-order) reflections** (new in 1.4): every canary ReflectScope sends is remembered. When one shows up in a response of a *different* endpoint — a comment shown on a wall, a profile name in an admin list — it is listed in the *Stored reflections* tab with where it was injected, where it appeared and the output context. Exploitable contexts are reported as **Stored cross-site scripting**. Works on Proxy traffic, any tool's in-scope responses and the passive scanner.
 - **CRLF / response-header injection** (new in 1.2): when a value lands in a response header, ReflectScope tries `\r\n`, `\n`, `%0d%0a` and the Unicode `\u560d\u560a` trick and reports a new response header as **HTTP response header injection (High)**.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
@@ -37,6 +38,7 @@ Reflected Parameters lists values that appear in responses. ReflectScope goes on
 
 - **The exact output context** (HTML, quoted / unquoted attribute, JS string, template literal, comment, CSS, URL …).
 - **Which special characters survive** in that context and whether a breakout is possible — the answer to "is this exploitable?".
+- **Stored (second-order) reflections**: canaries that reappear on other pages are traced back to where they were injected.
 - **CRLF / response-header injection** when a value lands in a header.
 
 ## How it works
@@ -64,6 +66,7 @@ what the application encodes.
 
 - Right-click any request → **ReflectScope: probe reflections** — all parameters are probed and results appear in the tab.
 - Enable **Record reflections from in-scope Proxy traffic** for a passive overview while browsing.
+- After probing, keep browsing the pages where the data is displayed: second-order reflections appear in **Stored reflections** by themselves.
 - Active scans include the ReflectScope check automatically.
 
 ## Settings
@@ -80,6 +83,8 @@ Settings are stored with Burp's extension preferences and survive restarts.
 |---|---|
 | Input reflected in response (ReflectScope) — with context and surviving characters | Info → Medium depending on exploitability |
 | HTTP response header injection (CRLF) — ReflectScope | High |
+| Stored cross-site scripting (ReflectScope) | High (Firm) |
+| Stored input reflected in another response | Information |
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
 
@@ -87,9 +92,11 @@ Every issue includes a full description, remediation advice and highlighted requ
 
 | Capability | Professional | Community |
 |---|:---:|:---:|
-| ReflectScope tab, context menu, results table | ✅ | ✅ |
-| Automatic (Proxy-driven) analysis | ✅ | ✅ |
-| Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
+| ReflectScope tab and context-menu actions | ✅ | ✅ |
+| Automatic analysis of Proxy traffic (records reflections and stored canaries) | ✅ | ✅ |
+| Passive scan check (stored reflections) | ✅ | — |
+| Active scan check (context-aware probes per insertion point) | ✅ | — |
+| Issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 
