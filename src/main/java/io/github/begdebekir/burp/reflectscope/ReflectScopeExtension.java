@@ -156,8 +156,14 @@ public class ReflectScopeExtension implements BurpExtension {
             String canary = "rs" + Text.rand(6);
             HttpRequest attack = ip.buildHttpRequestWithPayload(ByteArray.byteArray(Reflection.payload(canary)));
             HttpRequestResponse rr = Net.send(http, attack);
-            if (rr == null || !rr.response().bodyToString().contains(canary)) return AuditResult.auditResult();
+            if (rr == null) return AuditResult.auditResult();
             List<AuditIssue> issues = new ArrayList<>();
+            List<String> inHeaders = Reflection.headersContaining(headerPairs(rr), canary);
+            if (!inHeaders.isEmpty()) {
+                HttpRequestResponse hit = crlf(v -> ip.buildHttpRequestWithPayload(ByteArray.byteArray(v)), http);
+                if (hit != null) issues.add(crlfIssue(base, hit, ip.name(), inHeaders));
+            }
+            if (!rr.response().bodyToString().contains(canary)) return AuditResult.auditResult(issues);
             for (Reflection.Finding f : Reflection.analyze(rr.response().bodyToString(), canary, isHtml(rr.response()))) {
                 if (!f.exploitable() && !f.severity().equals("Low")) continue;
                 issues.add(toIssue(base, rr, ip.name(), canary, f));
@@ -190,6 +196,35 @@ public class ReflectScopeExtension implements BurpExtension {
                 Issues.mark(rr, canary, canary));
     }
 
+    static List<String[]> headerPairs(HttpRequestResponse rr) {
+        List<String[]> l = new ArrayList<>();
+        if (rr != null && rr.response() != null) rr.response().headers().forEach(h -> l.add(new String[]{h.name(), h.value()}));
+        return l;
+    }
+
+    /**
+     * The value lands in a response header: try CR/LF payloads and report header injection (response splitting) when a
+     * new header appears. Returns the successful attack, or null.
+     */
+    HttpRequestResponse crlf(java.util.function.Function<String, HttpRequest> build, Http http) {
+        String canary = "rs" + Text.rand(6);
+        for (String payload : Reflection.crlfPayloads(canary)) {
+            HttpRequestResponse rr = Net.send(http, build.apply(payload));
+            if (rr != null && Reflection.crlfInjected(headerPairs(rr), canary)) return rr;
+        }
+        return null;
+    }
+
+    AuditIssue crlfIssue(HttpRequestResponse base, HttpRequestResponse rr, String param, List<String> inHeaders) {
+        return Issues.issue("HTTP response header injection (CRLF) — ReflectScope",
+                "The value of parameter " + Issues.code(param) + " is written into the response header(s) " + Issues.code(String.join(", ", inHeaders))
+                        + " and carriage-return / line-feed characters are not removed: the probe created a new response header "
+                        + Issues.code(Reflection.CRLF_HEADER) + ".<br>Attackers can set cookies (session fixation), inject headers that disable security "
+                        + "controls, poison caches or split the response to deliver arbitrary content (XSS).",
+                "Reject or strip CR (\\r) and LF (\\n) — and their encoded / Unicode look-alikes — from any value placed in a response header; use framework APIs that validate header values.",
+                BG, base, AuditIssueSeverity.HIGH, AuditIssueConfidence.CERTAIN, Issues.mark(rr, Reflection.CRLF_HEADER, Reflection.CRLF_HEADER));
+    }
+
     // ---------------------------------------------------------- manual probe
 
     void probeAll(HttpRequestResponse rr) {
@@ -206,6 +241,22 @@ public class ReflectScopeExtension implements BurpExtension {
             String body = res.response().bodyToString();
             List<Reflection.Finding> fs = Reflection.analyze(body, canary, isHtml(res.response()));
             HttpRequestResponse marked = Issues.mark(res, canary, canary);
+            List<String> inHeaders = Reflection.headersContaining(headerPairs(res), canary);
+            if (!inHeaders.isEmpty()) {
+                HttpRequestResponse hit = crlf(v -> Net.withParamValue(req, p, v), api.http());
+                probes.add(new Object[]{n2.incrementAndGet(), Text.truncate(req.url(), 160), p.name() + " (" + p.type() + ")", "response header " + String.join(", ", inHeaders),
+                        hit != null ? "CR LF" : "-", hit != null ? "High" : "Information",
+                        hit != null ? "CRLF injection: a new response header was created" : "reflected into a header; CR/LF are filtered"},
+                        hit != null ? ResultsTable.RED : null, "Probe", hit != null ? hit : res);
+                if (hit != null) {
+                    try {
+                        api.siteMap().add(crlfIssue(rr, hit, p.name(), inHeaders));
+                    } catch (Exception ignored) {
+                        // Community edition
+                    }
+                }
+                if (fs.isEmpty()) continue;
+            }
             if (fs.isEmpty()) {
                 probes.add(new Object[]{n2.incrementAndGet(), Text.truncate(req.url(), 160), p.name() + " (" + p.type() + ")", "not reflected", "-", "-", ""},
                         null, "Probe", marked);

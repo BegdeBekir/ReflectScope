@@ -28,6 +28,7 @@ comment, `<style>`, JSON) and **which characters survive unencoded** — so you 
 - **Passive recorder**: reflections of existing parameter values in in-scope Proxy traffic are listed automatically.
 - **Active check per insertion point** and **context menu** that probes all parameters of a request at once.
 - Each reflection is highlighted in the response viewer.
+- **CRLF / response-header injection** (new in 1.2): when a value lands in a response header, ReflectScope tries `\r\n`, `\n`, `%0d%0a` and the Unicode `\u560d\u560a` trick and reports a new response header as **HTTP response header injection (High)**.
 
 ## How it works
 
@@ -69,6 +70,7 @@ Settings are stored with Burp's extension preferences and survive restarts.
 | Issue | Severity |
 |---|---|
 | Input reflected in response (ReflectScope) — with context and surviving characters | Info → Medium depending on exploitability |
+| HTTP response header injection (CRLF) — ReflectScope | High |
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
 

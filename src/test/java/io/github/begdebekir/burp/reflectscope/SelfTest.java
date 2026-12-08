@@ -54,6 +54,12 @@ public class SelfTest {
         T.eq("JSON response is NON_HTML", Reflection.Context.NON_HTML, f.get(0).context());
         T.check("JSON not marked exploitable", !f.get(0).exploitable());
         T.check("not reflected -> no findings", Reflection.analyze("<p>nothing</p>", c, true).isEmpty());
+        List<String> crlf = Reflection.crlfPayloads("rsq1");
+        T.check("CRLF payloads: raw CRLF, LF, double-encoded, unicode", crlf.size() == 4 && crlf.get(0).contains("\r\n") && crlf.get(3).contains("\u560d\u560a"));
+        List<String[]> hdrs = List.of(new String[]{"Location", "/next?u=rsq1"}, new String[]{"X-Rs-Crlf", "rsq1"});
+        T.eq("header reflection found", List.of("Location"), Reflection.headersContaining(java.util.Collections.singletonList(hdrs.get(0)), "rsq1"));
+        T.check("CRLF injected header detected", Reflection.crlfInjected(hdrs, "rsq1"));
+        T.check("canary inside Location only is not CRLF", !Reflection.crlfInjected(java.util.Collections.<String[]>singletonList(new String[]{"Location", "/a?x=rsq1\r\nX-Rs-Crlf: rsq1"}), "rsq1"));
         T.done();
     }
 }

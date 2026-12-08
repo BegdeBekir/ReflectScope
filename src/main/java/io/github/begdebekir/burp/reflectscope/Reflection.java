@@ -30,6 +30,28 @@ public final class Reflection {
     public record Finding(Context context, String attribute, Set<String> survived, boolean exploitable,
                           String severity, String reason, int index) {}
 
+    /** Header name injected by the CRLF probes; seeing it in the response proves header injection. */
+    public static final String CRLF_HEADER = "X-Rs-Crlf";
+
+    /** CRLF / response-splitting payloads: raw CRLF, bare LF, double-encoded CRLF and the UTF-8 "U+560D U+560A" truncation trick. */
+    public static java.util.List<String> crlfPayloads(String canary) {
+        String inj = CRLF_HEADER + ": " + canary;
+        return java.util.List.of(canary + "\r\n" + inj, canary + "\n" + inj, canary + "%0d%0a" + inj, canary + "\u560d\u560a" + inj);
+    }
+
+    /** Names of response headers whose value contains the canary. headers = [name, value] pairs. */
+    public static java.util.List<String> headersContaining(java.util.List<String[]> headers, String canary) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String[] h : headers) if (h[1] != null && h[1].contains(canary) && !out.contains(h[0])) out.add(h[0]);
+        return out;
+    }
+
+    /** True when the injected header shows up as a real response header carrying the canary. */
+    public static boolean crlfInjected(java.util.List<String[]> headers, String canary) {
+        for (String[] h : headers) if (CRLF_HEADER.equalsIgnoreCase(h[0]) && h[1] != null && h[1].contains(canary)) return true;
+        return false;
+    }
+
     /** canary + each probe char + canary, e.g. abc<abc>abc"abc... */
     public static String payload(String canary) {
         StringBuilder sb = new StringBuilder(canary);
