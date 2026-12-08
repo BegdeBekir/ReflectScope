@@ -290,12 +290,15 @@ public class ReflectScopeExtension implements BurpExtension {
             if (record != null && record.isSelected() && resp.toolSource().isFromTool(ToolType.PROXY)
                     && resp.initiatingRequest().isInScope() && TEXTUAL.contains(resp.mimeType())
                     && resp.initiatingRequest().hasParameters()) {
-                HttpRequest req = resp.initiatingRequest();
-                List<String> names = reflected(req, resp.bodyToString());
-                if (!names.isEmpty() && seen.add(req.method() + Net.origin(req) + req.pathWithoutQuery() + names)) {
-                    reflections.add(new Object[]{n1.incrementAndGet(), req.method(), Text.truncate(req.url(), 200), String.join(", ", names), resp.mimeType().description()},
-                            null, "Request", HttpRequestResponse.httpRequestResponse(req, resp));
-                }
+                HttpRequestResponse rr = HttpRequestResponse.httpRequestResponse(resp.initiatingRequest(), resp);
+                Workers.run(api, pool, () -> {
+                    HttpRequest req = rr.request();
+                    List<String> names = reflected(req, rr.response().bodyToString());
+                    if (!names.isEmpty() && seen.add(req.method() + Net.origin(req) + req.pathWithoutQuery() + names)) {
+                        reflections.add(new Object[]{n1.incrementAndGet(), req.method(), Text.truncate(req.url(), 200), String.join(", ", names), rr.response().mimeType().description()},
+                                null, "Request", rr);
+                    }
+                });
             }
             return ResponseReceivedAction.continueWith(resp);
         }

@@ -31,6 +31,14 @@ comment, `<style>`, JSON) and **which characters survive unencoded** — so you 
 - **CRLF / response-header injection** (new in 1.2): when a value lands in a response header, ReflectScope tries `\r\n`, `\n`, `%0d%0a` and the Unicode `\u560d\u560a` trick and reports a new response header as **HTTP response header injection (High)**.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
+## Compared with similar extensions
+
+Reflected Parameters lists values that appear in responses. ReflectScope goes one step further for each reflection:
+
+- **The exact output context** (HTML, quoted / unquoted attribute, JS string, template literal, comment, CSS, URL …).
+- **Which special characters survive** in that context and whether a breakout is possible — the answer to "is this exploitable?".
+- **CRLF / response-header injection** when a value lands in a header.
+
 ## How it works
 
 A random canary is wrapped around the probe characters (`canary<>"'`… `canary`). The response is searched for the
@@ -84,6 +92,14 @@ Every issue includes a full description, remediation advice and highlighted requ
 | Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
+
+## Security and performance
+
+- **Burp networking only**: every request goes through Burp (upstream proxies, session handling rules and scope apply).
+- **No work on Burp's UI or HTTP threads**: network activity runs in background workers that stop when the extension is unloaded.
+- **Large projects**: evidence is kept in Burp temporary files, site-map walks are limited to the target scope.
+- **Hostile targets**: values from HTTP traffic are never rendered as HTML in the extension's UI, issues or reports.
+- **Offline**: no online service is needed; everything ships in the JAR.
 
 ## Building from source
 
@@ -141,7 +157,7 @@ build.sh / build.ps1                         one-command build without Maven
 | [HeaderHavoc](https://github.com/BegdeBekir/HeaderHavoc) | CORS misconfiguration & Host header injection scanner |
 | [CachePoison-Probe](https://github.com/BegdeBekir/CachePoison-Probe) | Web cache poisoning & web cache deception |
 | [RaceForge](https://github.com/BegdeBekir/RaceForge) | Race condition / TOCTOU tester (single-packet attack) |
-| [GraphQL-Raider](https://github.com/BegdeBekir/GraphQL-Raider) | GraphQL security testing & schema explorer |
+| [GraphQL-Auditor](https://github.com/BegdeBekir/GraphQL-Auditor) | GraphQL security testing & schema explorer |
 | [SecretSweep](https://github.com/BegdeBekir/SecretSweep) | Secrets, API keys & endpoint discovery in responses |
 | [TakeoverWatch](https://github.com/BegdeBekir/TakeoverWatch) | Subdomain takeover detection (CNAME + fingerprints) |
 | [UploadBreaker](https://github.com/BegdeBekir/UploadBreaker) | File upload restriction bypass & RCE confirmation |
