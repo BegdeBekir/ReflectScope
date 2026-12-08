@@ -76,9 +76,11 @@ public class ReflectScopeExtension implements BurpExtension {
             record.addActionListener(e -> Ui.savePrefBool(api, "rs.record", record.isSelected()));
             reflections = new ResultsTable(api, new String[]{"#", "Method", "URL", "Reflected parameters", "MIME"},
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class});
+            reflections.persistIn("reflections");
             reflections.setColumnWidths(40, 60, 520, 320, 80);
             probes = new ResultsTable(api, new String[]{"#", "URL", "Parameter", "Context", "Unencoded chars", "Verdict", "Why"},
                     new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class, String.class});
+            probes.persistIn("probes");
             probes.setColumnWidths(40, 330, 120, 170, 170, 90, 420);
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Context probes", probes);

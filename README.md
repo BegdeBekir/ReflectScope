@@ -29,6 +29,7 @@ comment, `<style>`, JSON) and **which characters survive unencoded** — so you 
 - **Active check per insertion point** and **context menu** that probes all parameters of a request at once.
 - Each reflection is highlighted in the response viewer.
 - **CRLF / response-header injection** (new in 1.2): when a value lands in a response header, ReflectScope tries `\r\n`, `\n`, `%0d%0a` and the Unicode `\u560d\u560a` trick and reports a new response header as **HTTP response header injection (High)**.
+- **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
 ## How it works
 
@@ -82,7 +83,7 @@ Every issue includes a full description, remediation advice and highlighted requ
 | Automatic (Proxy-driven) analysis | ✅ | ✅ |
 | Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
 
-Community users get every result in the extension's own table — use *Export CSV* to keep them.
+Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 
 ## Building from source
 
