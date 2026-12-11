@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds ReflectScope.jar: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
+# Builds InputTrail.jar: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
 # Usage: ./build.sh            (SKIP_TESTS=1 ./build.sh to skip the tests)
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NAME="ReflectScope"
-TEST_CLASS="io.github.begdebekir.burp.reflectscope.SelfTest"
+NAME="InputTrail"
+TEST_CLASS="io.github.begdebekir.burp.inputtrail.SelfTest"
 API_VERSION="2026.7"
 API_JAR="lib/montoya-api-$API_VERSION.jar"
 API_URL="https://repo1.maven.org/maven2/net/portswigger/burp/extensions/montoya-api/$API_VERSION/montoya-api-$API_VERSION.jar"

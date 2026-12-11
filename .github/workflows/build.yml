@@ -23,13 +23,13 @@ jobs:
         run: bash build.sh
       - uses: actions/upload-artifact@v5
         with:
-          name: ReflectScope
-          path: build/ReflectScope.jar
+          name: InputTrail
+          path: build/InputTrail.jar
       - name: Attach JAR to release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" build/ReflectScope.jar --clobber || gh release create "${GITHUB_REF_NAME}" build/ReflectScope.jar --generate-notes
+        run: gh release upload "${GITHUB_REF_NAME}" build/InputTrail.jar --clobber || gh release create "${GITHUB_REF_NAME}" build/InputTrail.jar --generate-notes
 
   maven:
     runs-on: ubuntu-latest

@@ -1,11 +1,11 @@
-# Builds ReflectScope.jar on Windows: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
+# Builds InputTrail.jar on Windows: downloads the Burp Montoya API (compile-only), compiles, runs the self-tests and packages the extension.
 # Usage: .\build.ps1            (.\build.ps1 -SkipTests to skip the tests)
 param([switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$Name = 'ReflectScope'
-$TestClass = 'io.github.begdebekir.burp.reflectscope.SelfTest'
+$Name = 'InputTrail'
+$TestClass = 'io.github.begdebekir.burp.inputtrail.SelfTest'
 $ApiVersion = '2026.7'
 $ApiJar = "lib/montoya-api-$ApiVersion.jar"
 $ApiUrl = "https://repo1.maven.org/maven2/net/portswigger/burp/extensions/montoya-api/$ApiVersion/montoya-api-$ApiVersion.jar"
